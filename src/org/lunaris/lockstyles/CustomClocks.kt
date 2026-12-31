@@ -546,14 +546,38 @@ object CustomClocks {
         val settings = settingsCompanion.javaClass.getMethod("fromJson", JSONObject::class.java)
             .invoke(settingsCompanion, settingsJson)
         val providerClass = loader.loadClass("com.android.systemui.shared.clocks.DefaultClockProvider")
-        val reactive = loader.loadClass("com.android.systemui.shared.Flags")
-            .getMethod("clockReactiveVariants").invoke(null) as Boolean
-        val provider = providerClass.getConstructor(LayoutInflater::class.java,
-            android.content.res.Resources::class.java, Boolean::class.javaPrimitiveType,
-            android.os.Vibrator::class.java).newInstance(LayoutInflater.from(cat.inflateContext),
-                cat.inflateContext.resources, reactive, context.getSystemService(android.os.Vibrator::class.java))
-        val controller = providerClass.getMethod("createClock", Context::class.java, settingsClass)
-            .invoke(provider, cat.inflateContext, settings)
+        val inflater = LayoutInflater.from(cat.inflateContext)
+        val vibrator = context.getSystemService(android.os.Vibrator::class.java)
+        val provider = runCatching {
+            val timeKeeperClass = loader.loadClass("com.android.systemui.customization.clocks.TimeKeeperImpl")
+            val timeKeeperFactory: () -> Any = { timeKeeperClass.getDeclaredConstructor().newInstance() }
+            providerClass.getConstructor(
+                LayoutInflater::class.java,
+                android.content.res.Resources::class.java,
+                android.os.Vibrator::class.java,
+                Function0::class.java,
+            ).newInstance(inflater, cat.inflateContext.resources, vibrator, timeKeeperFactory)
+        }.getOrElse {
+            val reactive = loader.loadClass("com.android.systemui.shared.Flags")
+                .getMethod("clockReactiveVariants").invoke(null) as Boolean
+            providerClass.getConstructor(
+                LayoutInflater::class.java,
+                android.content.res.Resources::class.java,
+                Boolean::class.javaPrimitiveType,
+                android.os.Vibrator::class.java,
+            ).newInstance(inflater, cat.inflateContext.resources, reactive, vibrator)
+        }
+        val createClockMethod = providerClass.methods.first {
+            it.name == "createClock" &&
+                it.parameterCount in 2..3 &&
+                it.parameterTypes[0] == Context::class.java &&
+                it.parameterTypes[1] == settingsClass
+        }
+        val controller = if (createClockMethod.parameterCount == 3) {
+            createClockMethod.invoke(provider, cat.inflateContext, settings, null)
+        } else {
+            createClockMethod.invoke(provider, cat.inflateContext, settings)
+        }
         val controllerClass = loader.loadClass("com.android.systemui.plugins.keyguard.ui.clocks.ClockController")
         controllerClass.getMethod("initialize", Boolean::class.javaPrimitiveType,
             Float::class.javaPrimitiveType, Float::class.javaPrimitiveType).invoke(controller, true, 0f, 0f)

@@ -247,7 +247,9 @@ private fun CustomiseContent(
     if (showMaker) {
         ClockMakerScreen(clock.copy(face = ClockDesign.STYLE, tuning = tuning), wallpaper,
             initial.id, allowPhotoPicking, onCancel = { showMaker = false }, onSave = {
-                clock = it.copy(tuning = it.tuning ?: tuning)
+                val updated = it.copy(tuning = it.tuning ?: tuning)
+                clock = updated
+                dynamicClock = DynamicClocks.defaults(updated).copy(enabled = dynamicClock.enabled)
                 panelOpen = false
                 showMaker = false
             }, dynamicClock = dynamicClock)
@@ -397,7 +399,17 @@ private fun CustomiseContent(
                         if (dynamicClock.enabled) Text(stringResource(R.string.dynamic_clock_base_title),
                             style = MaterialTheme.typography.titleMedium)
                         ClockSheet(clock, tuning, wallpaper, allowPhotoPicking,
-                            { clock = it.copy(tuning = tuning) }, { clock = clock.copy(tuning = it) }, onMaker = { showMaker = true }, inPanel = true,
+                            {
+                                val updated = it.copy(tuning = tuning)
+                                clock = updated
+                                dynamicClock = DynamicClocks.defaults(updated).copy(enabled = dynamicClock.enabled)
+                            },
+                            {
+                                val updated = clock.copy(tuning = it)
+                                clock = updated
+                                dynamicClock = DynamicClocks.defaults(updated).copy(enabled = dynamicClock.enabled)
+                            },
+                            onMaker = { showMaker = true }, inPanel = true,
                             dynamicClock = dynamicClock)
                     }
                     CustomizerTab.SHORTCUTS -> CompositionLocalProvider(LocalCardInset provides 20.dp) {
